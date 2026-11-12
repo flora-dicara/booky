@@ -35,3 +35,8 @@ A script pasted into the browser console on Wharton Spaces.
 ## 2.7 — One start/stop button (Nov 12, 2026)
 - Start and Stop merged into one button that shows what pressing it will do.
 - The button and header pulse green while Booky is watching.
+
+## 2.7.3 — Chrome extension (Nov 12, 2026)
+- Packaged as a Manifest V3 Chrome extension (`extension/`), same code as 2.7.
+- No permissions; runs only on `apps.wharton.upenn.edu/gsr/`.
+- New calendar icon that meets the Chrome Web Store icon guidelines.
