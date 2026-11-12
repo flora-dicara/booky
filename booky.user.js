@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Booky — Wharton Spaces auto-booker
 // @namespace    gsr-autobook
-// @version      2.6
+// @version      2.7
 // @description  Watches Wharton Spaces for open rooms and books them for you.
 // @match        https://apps.wharton.upenn.edu/gsr/*
 // @run-at       document-idle
@@ -19,7 +19,7 @@
     const clock = (d = new Date()) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     const ls = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const MAX_MIN = 90;
+    const MAX_MIN = 90; // Wharton Spaces allows 90 minutes of upcoming bookings at a time
     const CFG = Object.assign({}, DEFAULTS, ls.get(CFGKEY) || {});
     CFG.idealMinutes = Math.min(+CFG.idealMinutes || 60, MAX_MIN); CFG.minMinutes = Math.min(+CFG.minMinutes || 30, CFG.idealMinutes);
     const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -30,6 +30,7 @@
     let state = ls.get(KEY) || {}; state.booked = (state.booked || []).filter(b => b.date && b.date >= today);
     let timer = null, busy = false, nextAt = 0;
 
+    // ---------- control panel (also shuts down any older version) ----------
     try { clearInterval(window.GSR?.timer); window.GSR?.stop?.(); } catch {}
     document.getElementById('gsr-banner')?.remove();
     document.getElementById('gsr-panel')?.remove();
@@ -62,8 +63,13 @@
       #gsr-panel .sw input{accent-color:var(--navy);width:14px;height:14px;margin:0}
       #gsr-panel .btns{grid-column:1/3;display:flex;gap:8px;margin-top:4px}
       #gsr-panel .btns button{flex:1;padding:8px 0;border-radius:4px;font:500 13px inherit;font-family:inherit;cursor:pointer}
-      #gsr-panel .go{background:var(--navy);color:#fff;border:1px solid var(--navy)}
-      #gsr-panel .st{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+      #gsr-panel .go{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--navy);color:#fff;border:1px solid var(--navy)}
+      #gsr-panel .go .pulse{display:none;width:8px;height:8px;border-radius:50%;background:#2ecc71;animation:gsrpulse 1.6s ease-out infinite}
+      #gsr-panel .go.on{background:#fff;color:var(--red);border-color:var(--red)}
+      #gsr-panel .go.on .pulse{display:inline-block}
+      #gsr-panel .hd.on .st8{color:#5ad28a;opacity:1;font-weight:600}
+      #gsr-panel .dot.on{animation:gsrpulse 1.6s ease-out infinite}
+      @keyframes gsrpulse{0%{box-shadow:0 0 0 0 rgba(46,204,113,.6)}70%{box-shadow:0 0 0 7px rgba(46,204,113,0)}100%{box-shadow:0 0 0 0 rgba(46,204,113,0)}}
       #gsr-panel .links{grid-column:1/3;display:flex;justify-content:space-between;font-size:12px}
       #gsr-panel .links button{background:none;border:0;padding:0;font:inherit;cursor:pointer}
       #gsr-panel .mr{color:var(--navy)}
@@ -97,7 +103,7 @@
       <label class="sw"><input type="checkbox" data-k="autoBook"${CFG.autoBook ? ' checked' : ''}>Book automatically</label>
       <label class="sw"><input type="checkbox" data-k="keepUpgrading"${CFG.keepUpgrading ? ' checked' : ''}>Keep looking for a longer time slot</label>
       <label class="sw" title="Booky cancels your shorter booking to free up your 90 min, then books the longer slot. If someone else grabs it first, Booky keeps looking."><input type="checkbox" data-k="autoSwap"${CFG.autoSwap ? ' checked' : ''}>If a longer slot opens, cancel my shorter booking to take it</label>
-      <div class="btns"><button class="go">Start watching</button><button class="st">Stop</button></div>
+      <div class="btns"><button class="go" id="gsr-go"><span class="pulse"></span><span id="gsr-go-t">Start watching</span></button></div>
       <div class="links"><button class="mr">My reservations →</button><button class="rs" title="Forget bookings Booky made">Reset</button></div>
       <div class="status">
         <div class="now" id="gsr-now"><b id="gsr-head">Ready to watch</b><small id="gsr-time"></small></div>
@@ -108,6 +114,7 @@
     document.body.appendChild(P);
     const $ = s => P.querySelector(s);
 
+    // ---------- status area ----------
     const summary = () => `${dayLabel()} · ${+CFG.flex ? `starts ${CFG.earliestStart}–${CFG.latestStart}` : `starts ${CFG.idealStart}`} · ${CFG.idealMinutes} min`;
     function renderBooked() {
       $('#gsr-bkh').textContent = `Booked by Booky · ${dayLabel()}`;
@@ -116,6 +123,7 @@
         ? mine.map(b => `<div class="row${isToday() && b.start + b.minutes <= nowMin() ? ' past' : ''}"><span><span class="tm">${fmt(b.start)}</span> · <span class="rm">${esc(b.room)}</span></span><span>${b.minutes} min</span></div>`).join('')
         : '<div class="empty">Nothing yet</div>';
     }
+    // head: one plain line · sub: grey detail · kind: '' | 'hot' (good news) | 'bad' (problem)
     function say(head, sub = '', kind = '', notify = false) {
       $('#gsr-now').className = 'now' + (kind ? ' ' + kind : '');
       $('#gsr-head').textContent = head;
@@ -129,6 +137,7 @@
       }
     }
 
+    // Earliest/latest starts come from target ± flexibility; min length can't exceed ideal length
     function enforceOrder(changed) {
       const t = toMin(CFG.idealStart), f = +CFG.flex || 0;
       CFG.earliestStart = fmt(Math.max(7 * 60, t - f));
@@ -147,11 +156,19 @@
     }));
     enforceOrder();
     $('.hd').onclick = () => { P.classList.toggle('min'); $('#gsr-min').textContent = P.classList.contains('min') ? '+' : '–'; };
-    $('.go').onclick = () => start();
-    $('.st').onclick = () => stop('Paused', summary());
+    $('.go').onclick = () => timer ? stop('Paused', summary()) : start();
+    // One button: shows what pressing it will do, and pulses while Booky is watching
+    function setRunning(on) {
+      $('#gsr-go').classList.toggle('on', on);
+      $('#gsr-go-t').textContent = on ? 'Watching — tap to stop' : 'Start watching';
+      $('#gsr-dot').classList.toggle('on', on);
+      $('.hd').classList.toggle('on', on);
+      $('#gsr-state').textContent = on ? 'Watching' : 'Paused';
+    }
     $('.mr').onclick = () => showReservations();
     $('.rs').onclick = () => { ls.del(KEY); state = { booked: [] }; say(timer ? 'Watching' : 'Ready to watch', 'Booking memory cleared · ' + summary()); };
 
+    // ---------- Follow the site's filter bar (one way: page → Booky) ----------
     let siteSeen = null;
     function readSite() {
       const all = [...document.querySelectorAll('select.custom-select')];
@@ -181,12 +198,13 @@
       if (timer) start('Matched the page'); else say('Ready to watch', 'Matched the page · ' + summary());
     }
     setInterval(() => {
-      if (busy) return;
+      if (busy) return;                                   // ignore Booky's own filter changes during a check
       const now = readSite(), key = JSON.stringify(now);
-      if (siteSeen === null) { siteSeen = key; return; }
+      if (siteSeen === null) { siteSeen = key; return; }  // don't overwrite your settings on page load
       if (key !== siteSeen) { const before = JSON.parse(siteSeen); siteSeen = key; applySite(now, before); }
     }, 1000);
 
+    // ---------- My Reservations ----------
     const resUrl = () => [...document.querySelectorAll('a')].find(a => /my reservations/i.test(a.textContent))?.href || '/spaces/';
     async function showReservations() {
       say('Checking your reservations…', '');
@@ -210,6 +228,7 @@
       }
     }
 
+    // ---------- Cancelling (same request the site's own Delete button sends) ----------
     async function loadMyReservations() {
       const html = await fetch(resUrl(), { credentials: 'include' }).then(r => r.text());
       const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -222,6 +241,7 @@
       return { token, rows };
     }
     const resDate = d => { const [y, m, dd] = d.split('-'); return `${m}/${dd}/${y}`; };
+    // My reservations writes times like "2:30 p.m.", "2 p.m.", "noon"
     const resTime = m => { if (m === 720) return 'noon'; if (m === 0) return 'midnight'; const h = Math.floor(m / 60) % 12 || 12, mm = m % 60; return `${h}${mm ? ':' + String(mm).padStart(2, '0') : ''} ${m < 720 ? 'a.m.' : 'p.m.'}`; };
     async function cancelBooking(b) {
       const { token, rows } = await loadMyReservations();
@@ -231,11 +251,12 @@
       if (!row) throw new Error(`Couldn't find ${b.room} at ${fmt(b.start)} on My reservations`);
       const res = await fetch(resUrl() + '/gsr_cancel/' + row.id, { method: 'POST', credentials: 'include', headers: { 'X-CSRFToken': token, 'X-Requested-With': 'XMLHttpRequest' } });
       if (!res.ok) throw new Error(`The site refused to cancel ${b.room} (${res.status})`);
-      const after = await loadMyReservations();
+      const after = await loadMyReservations();                 // double-check it's really gone
       if (after.rows.some(r => r.id === row.id)) throw new Error(`${b.room} still shows on My reservations`);
       state.booked = state.booked.filter(x => x !== b); ls.set(KEY, state);
     }
 
+    // ---------- site interaction (List View only) ----------
     const setSel = (s, v) => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, v); s.dispatchEvent(new Event('change', { bubbles: true })); };
     const sels = () => {
       const all = [...document.querySelectorAll('select.custom-select')];
@@ -247,6 +268,7 @@
     };
     function nowMin() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
 
+    // Make sure we're on List View for the right building and date, with fresh data
     async function prepList() {
       if (!document.querySelector('select.custom-select') && document.querySelector('#reserve_form')) {
         document.querySelector('.fa-arrow-left')?.closest('a,button,div')?.click(); await wait(1500);
@@ -258,17 +280,18 @@
       if (!fp.selectedDates[0] || ymd(fp.selectedDates[0]) !== targetDate()) { fp.setDate(new Date(targetDate() + 'T00:00'), true); await wait(2000); }
       const { bSel } = sels();
       const other = [...bSel.options].map(o => o.value).find(v => v !== CFG.building);
-      setSel(bSel, other); await wait(1500);
+      setSel(bSel, other); await wait(1500);           // switch away and back to reload availability
       setSel(sels().bSel, CFG.building); await wait(2000);
       if (!sels().tSel) { document.querySelector('.grid-list-view')?.click(); await wait(1500); }
       if (!sels().tSel) throw new Error('List View filters not found');
     }
 
+    // Set the List View filters and read the open rooms shown
     async function query(start, minutes) {
       let { tSel, dSel } = sels();
       const tOpt = [...tSel.options].find(o => /\d+:\d+\s*(AM|PM)/i.test(o.text) && toMin(o.text) === start);
       const dOpt = [...dSel.options].find(o => +o.value === minutes);
-      if (!tOpt || !dOpt) return [];
+      if (!tOpt || !dOpt) return [];                  // time already passed, or length not offered
       if (tSel.value !== tOpt.value) { setSel(tSel, tOpt.value); await wait(1500); }
       ({ dSel } = sels());
       if (dSel.value !== String(minutes)) { setSel(dSel, String(minutes)); await wait(1500); }
@@ -279,6 +302,7 @@
       });
     }
 
+    // Best slot inside the window: longest first (ideal down to min), then closest to target
     async function findBest(onlyMinutes) {
       const lo = toMin(CFG.earliestStart), hi = toMin(CFG.latestStart), target = toMin(CFG.idealStart);
       const starts = []; for (let t = lo; t <= hi; t += 30) if (!isToday() || t >= nowMin() - 30) starts.push(t);
@@ -300,7 +324,7 @@
       const submit = btns.find(b => /book now/i.test(b.value || b.innerText)) || btns.filter(b => /reserve|submit|book|confirm/i.test(b.value || b.innerText)).pop();
       if (!submit) throw new Error('"Book Now" button not found on the reservation form');
       const b = { date: targetDate(), room: slot.room, start: slot.start, minutes: slot.minutes };
-      state.booked.push(b); ls.set(KEY, state);
+      state.booked.push(b); ls.set(KEY, state); // saved first: the site leaves this page after booking
       submit.click();
       for (let i = 0; i < 40 && /creating reservation/i.test(document.body.innerText); i++) await wait(500);
       await wait(1500);
@@ -309,12 +333,15 @@
       say(`Booked ${b.room}`, `${dayLabel()} · ${fmt(b.start)} · ${b.minutes} min`, 'hot', true);
     }
 
+    // Only bookings that haven't ended yet count
     const active = () => state.booked.filter(b => b.date === targetDate() && (!isToday() || b.start + b.minutes > nowMin()));
     function heldMinutes() {
       const s = active().sort((a, b) => a.start - b.start); let best = 0, cur = 0, end = -1;
       s.forEach(b => { cur = b.start === end ? cur + b.minutes : b.minutes; end = b.start + b.minutes; best = Math.max(best, cur); });
       return best;
     }
+    // 90-minute limit counts time still to come: once a 30-min slot has passed, it frees up.
+    // (Booky can only count bookings it made itself.)
     const totalHeld = () => {
       const d0 = ymd(new Date()), now = nowMin();
       return state.booked.reduce((n, b) => {
@@ -343,9 +370,10 @@
       }
       if (!CFG.keepUpgrading) return stop(`Holding ${have} min`, 'Not looking for a longer time slot — stopped');
 
+      // Upgrades: next/previous 30 min in the same room, then a neighbouring room, then any full slot
       const cur = active().sort((a, b) => a.start - b.start).slice(-1)[0];
       for (const t of [cur.start + cur.minutes, cur.start - 30]) {
-        if (totalHeld() + 30 > MAX_MIN) break;
+        if (totalHeld() + 30 > MAX_MIN) break;           // would go over the 90-minute limit
         if (isToday() && t < nowMin() - 30) continue;
         const hits = await query(t, 30);
         const pick = hits.find(h => h.room === cur.room) || hits.filter(h => neighbours(h.room, cur.room))
@@ -360,7 +388,7 @@
         const old = active().filter(b => b.minutes < full.minutes);
         say('Swapping for a longer slot…', `Cancelling ${old.map(b => `${b.room} ${fmt(b.start)}`).join(', ')} to take ${full.room} at ${fmt(full.start)}`);
         for (const b of old) await cancelBooking(b);
-        await prepList();
+        await prepList();                                        // re-check the slot is still open
         const again = (await query(full.start, full.minutes));
         const slot = again.find(h => h.room === full.room) || again[0];
         if (!slot) return say('Cancelled, but the longer slot was taken', 'Booky will keep looking for a new room', 'bad', true);
@@ -384,13 +412,13 @@
     };
     function start(reason) {
       clearInterval(timer); timer = setInterval(run, CFG.checkEveryMin * 60000);
-      $('#gsr-dot').classList.add('on'); $('#gsr-state').textContent = 'Watching';
+      setRunning(true);
       try { if (Notification.permission === 'default') Notification.requestPermission(); } catch {}
       say(reason || 'Watching', (reason ? 'Restarted · ' : '') + summary()); run();
     }
     function stop(head, sub, kind, notify) {
       clearInterval(timer); timer = null; nextAt = 0;
-      $('#gsr-dot').classList.remove('on'); $('#gsr-state').textContent = 'Paused';
+      setRunning(false);
       say(head, sub, kind, notify);
     }
     say('Ready to watch', summary());

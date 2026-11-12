@@ -31,3 +31,7 @@ A script pasted into the browser console on Wharton Spaces.
 
 ## 2.6 — Trade up automatically (Nov 10, 2026)
 - New option: if a longer slot opens, cancel the shorter booking and take it (off by default).
+
+## 2.7 — One start/stop button (Nov 12, 2026)
+- Start and Stop merged into one button that shows what pressing it will do.
+- The button and header pulse green while Booky is watching.
