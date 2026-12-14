@@ -8,6 +8,25 @@ Booky watches the Wharton Spaces group study room page and books a room the mome
 
 Booky runs only on the Wharton Spaces booking page, in your own browser, with your own login. It sends nothing anywhere else.
 
+## Install
+
+**[Add Booky to Chrome from the Chrome Web Store](https://chromewebstore.google.com/detail/booky-%E2%80%94-wharton-spaces-au/ikfephchaleiloioihhgmgdidokdapnj)**
+
+1. Open the link above and click **Add to Chrome**.
+2. Go to [apps.wharton.upenn.edu/gsr](https://apps.wharton.upenn.edu/gsr/) and sign in with your Penn account.
+3. Set your date, target time and length in the Booky panel in the bottom-right corner, then press **Start watching**.
+
+Booky updates automatically when a new version is published.
+
+<details>
+<summary>Install from this repository instead (for developers)</summary>
+
+1. Click the green **Code** button, then **Download ZIP**, and unzip it.
+2. In Chrome, go to `chrome://extensions` and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and choose the `extension` folder.
+
+</details>
+
 ## Before you start
 
 - **Where it works:** once installed, Booky appears in the bottom-right corner of the Wharton Spaces group study room page, [apps.wharton.upenn.edu/gsr](https://apps.wharton.upenn.edu/gsr/). You need to be signed in with your Penn account. It doesn't run on any other page.
@@ -22,16 +41,10 @@ Booky runs only on the Wharton Spaces booking page, in your own browser, with yo
 
 | Path | What it is |
 |---|---|
-| `booky.user.js` | The Tampermonkey userscript. Its history holds every saved version: 1.0 → 2.6 → 2.7. |
-| `extension/` | The Chrome extension (Manifest V3), version 2.7.3. |
-| `CHANGELOG.md` | What changed in every version, including 1.1–2.5. |
+| `extension/` | The Chrome extension (Manifest V3). This is the version published on the Chrome Web Store. |
+| `booky.user.js` | The Tampermonkey userscript used for development and testing before the Chrome extension. Its history shows how Booky evolved from 1.0 to 2.7. |
+| `CHANGELOG.md` | What changed in every version. |
 
-Each saved version is tagged (`v1.0`, `v2.6`, `v2.7`, `v2.7.3`), so you can open any of them from the **Tags** or **Releases** page.
-
-## Install
-
-**Chrome extension:** go to `chrome://extensions`, turn on Developer mode, click **Load unpacked**, and choose the `extension` folder.
-
-**Userscript:** install Tampermonkey, turn on **Allow User Scripts** for it in `chrome://extensions`, then create a new script and paste in `booky.user.js`.
+Each saved version is tagged (`v1.0`, `v2.6`, `v2.7`, `v2.7.3`), so you can open any of them from the **Tags** page.
 
 *Booky is an independent student project, not affiliated with or endorsed by the Wharton School or the University of Pennsylvania.*
